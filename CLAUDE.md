@@ -4,8 +4,10 @@ Project context for Claude Code working in the Edge-Collections repo.
 
 ## Project
 
-Exploration of a replacement for Microsoft Edge's Collections feature. Current contents are
-investigation notes only — no shipping code yet.
+**Goal:** Build an Edge browser extension that replaces Microsoft Edge's built-in Collections
+feature.
+
+Current stage is investigation / design — shipping code will land as the plan firms up.
 
 ## Layout
 
