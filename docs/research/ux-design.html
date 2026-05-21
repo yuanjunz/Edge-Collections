@@ -1,0 +1,498 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Edge Collections — UX Design</title>
+<style>body{font-family:-apple-system,Segoe UI,sans-serif;max-width:900px;margin:2em auto;padding:0 1em;line-height:1.5;color:#222}
+table{border-collapse:collapse;margin:1em 0;font-size:.93em}th{background:#f0f0f0;text-align:left}td,th{vertical-align:top}
+code{background:#f4f4f4;padding:1px 4px;border-radius:3px}pre{background:#f4f4f4;padding:1em;overflow:auto}
+h1,h2,h3{border-bottom:1px solid #eee;padding-bottom:.2em}hr{border:none;border-top:1px solid #ddd;margin:2em 0}</style>
+</head><body><h1>UX Design — Edge Collections Extension</h1>
+
+<p><strong>Author:</strong> researcher (ux)</p>
+<p><strong>Date:</strong> 2026-05-21 (rev 3: decision lock 2026-05-21)</p>
+<p><strong>Tracking:</strong> BRO-6</p>
+<p><strong>Product name:</strong> Edge Collections (locked, Q6)</p>
+
+<p>Cross-links:</p>
+<ul>
+<li><a href="../investigation/investigation-claude.md"><code>docs/investigation/investigation-claude.md</code></a> — overall</li>
+</ul>
+<p>  approach, MV3 + Native Messaging.</p>
+<ul>
+<li><a href="../investigation/investigation-codex.md"><code>docs/investigation/investigation-codex.md</code></a> — Prism /</li>
+</ul>
+<p>  Bing Saves surface.</p>
+<ul>
+<li><a href="../investigation/investigation-copilot.md"><code>docs/investigation/investigation-copilot.md</code></a> —</li>
+</ul>
+<p>  SQLite schema, locking, NM host architecture.</p>
+
+<p>This document explores <strong>look and feel</strong> options for the extension. It surfaces choices and trade</p>
+<p>offs; it does not lock visual design. The implementer picks the final direction.</p>
+
+<hr/>
+
+<h2>1. Primary surface</h2>
+
+<h3>1.1 Options</h3>
+
+<table border="1" cellpadding="4" cellspacing="0">
+<tr><th>Surface</th><th>Pros</th><th>Cons</th><th>Fits Collections?</th></tr>
+<tr><td><strong>Side panel</strong> (<code>chrome.sidePanel</code>)</td><td>Persistent next to content; matches Edge&#x27;s native Collections placement; users already trained</td><td>Side panel API is per-tab vs global; need to handle both modes</td><td>Strong — mirrors muscle memory</td></tr>
+<tr><td>Toolbar popup</td><td>Universal, low-friction; great for &quot;quick add&quot;</td><td>Closes on focus loss; too small for collection browsing; loses scroll position</td><td>Secondary only</td></tr>
+<tr><td>New-tab override</td><td>Big canvas for grid views</td><td>Hostile takeover — users have strong NTP preferences; Edge enterprises lock NTP</td><td>No</td></tr>
+<tr><td>Dedicated tab / app page</td><td>Lots of room; supports drag-drop from other tabs via window-level events</td><td>Loses adjacency to current page; another tab to manage</td><td>Optional &quot;expand&quot;</td></tr>
+<tr><td>Context menu (<code>contextMenus</code>)</td><td>Zero-UI capture for selection/image/link/page</td><td>Not a &quot;surface&quot; on its own; complements others</td><td>Required adjunct</td></tr>
+<tr><td>Omnibox keyword</td><td>Power-user search (&quot;<code>col</code> &lt;query&gt;&quot;)</td><td>Discoverability is poor</td><td>Nice-to-have</td></tr>
+</table>
+
+<h3>1.2 Recommendation</h3>
+
+<p><strong>Primary: side panel.</strong> It is the closest analogue to native Edge Collections, supports a</p>
+<p>persistent reading/organizing context next to the page, and the MV3 <code>sidePanel</code> API is now</p>
+<p>first-class on Edge. Pair with:</p>
+
+<ul>
+<li><strong>Toolbar action</strong> that toggles the panel and exposes a compact &quot;Add current page&quot; affordance</li>
+</ul>
+<p>  (single click to capture, with a small dropdown to pick target collection).</p>
+<ul>
+<li><strong>Context menus</strong> on page, selection, image, and link to add without opening the panel.</li>
+</ul>
+<p>  <strong>Permission note (Q4 locked, <code>activeTab</code> only):</strong> every context-menu capture is a user</p>
+<p>  gesture against the active tab, which is exactly what <code>activeTab</code> grants. The UI MUST NOT</p>
+<p>  imply that &quot;Add to collection&quot; works on tabs the user has not clicked into; there is no</p>
+<p>  background page enrichment. This shapes copy (&quot;Save *this* page&quot;, not &quot;Save any page&quot;) and</p>
+<p>  rules out features like &quot;save all open tabs in background&quot; without an explicit per-tab</p>
+<p>  user gesture.</p>
+<ul>
+<li><strong>&quot;Pop out&quot; button</strong> in the side panel that opens a dedicated tab for grid browsing / bulk ops.</li>
+<li><strong>Omnibox keyword</strong> (<code>col</code>) for power-user search/jump.</li>
+</ul>
+
+<p>Avoid new-tab override entirely.</p>
+
+<hr/>
+
+<h2>2. Parity matrix vs native Edge Collections</h2>
+
+<p><strong>Scope note (added round 2):</strong> every row below describes the <strong>mirror store</strong> —</p>
+<p>the read-only snapshot of the user&#x27;s existing native Classic / Prism data. The</p>
+<p>extension&#x27;s <strong>owned store</strong> (new items captured through this extension) always</p>
+<p>supports full CRUD in v1. See <code>requirements.md §4.0</code> for the dual-store model.</p>
+
+<table border="1" cellpadding="4" cellspacing="0">
+<tr><th>Capability</th><th>Native Edge Collections</th><th>v1 target (mirror)</th><th>v2 target (mirror)</th><th>Notes</th></tr>
+<tr><td>List collections</td><td>yes</td><td>yes</td><td>yes</td><td>Read SQLite via NM host (Copilot §2) or File System Access fallback (<code>tech-challenges.md §3.1</code>)</td></tr>
+<tr><td>Open collection detail</td><td>yes</td><td>yes</td><td>yes</td><td></td></tr>
+<tr><td>Add current page</td><td>yes</td><td>yes (owned)</td><td>yes</td><td>Toolbar + context menu + side panel; lands in <strong>owned</strong> store</td></tr>
+<tr><td>Add image (right-click)</td><td>yes</td><td>yes (owned)</td><td>yes</td><td><code>contextMenus</code> type <code>image</code></td></tr>
+<tr><td>Add selection as note</td><td>yes</td><td>yes (owned)</td><td>yes</td><td><code>items.type = annotation</code>, plain-text first; rich-text v2; quoted-snippet view shows source URL inline (see §7.2 wireframe)</td></tr>
+<tr><td>Add free-form note</td><td>yes</td><td>yes (owned)</td><td>yes</td><td><code>items.type = note</code></td></tr>
+<tr><td>Drag to reorder items</td><td>yes</td><td>partial</td><td>yes</td><td>v1 read-only ordering; v2 needs writes</td></tr>
+<tr><td>Drag to reorder collections</td><td>yes</td><td>partial</td><td>yes</td><td>Same gating</td></tr>
+<tr><td>Rename / delete collection</td><td>yes</td><td>no (RO)</td><td>yes</td><td>Writes risk per Copilot §2</td></tr>
+<tr><td>Move/copy item across collections</td><td>yes</td><td>no</td><td>yes</td><td></td></tr>
+<tr><td>Per-item color / highlight</td><td>yes</td><td>display only</td><td>yes</td><td><code>items.color</code></td></tr>
+<tr><td>Thumbnails / favicons</td><td>yes</td><td>yes</td><td>yes</td><td><code>favicons</code> table + <code>canonical_image_url</code></td></tr>
+<tr><td>Export to Word / Excel / Pinterest</td><td>yes</td><td>no</td><td>maybe</td><td>Export to Markdown/HTML/JSON instead</td></tr>
+<tr><td>Share collection</td><td>limited</td><td>no</td><td>maybe</td><td>Out of scope for v1 (Claude §5)</td></tr>
+<tr><td>Sync (Edge / MSA)</td><td>yes</td><td>best-effort while Edge Sync still ships Collections</td><td>yes</td><td>Mirror only. <code>tech-challenges.md §4</code> warns the Collections sync data type may be deprecated; degrade silently if writes stop</td></tr>
+<tr><td>Prism (Bing Saves) read</td><td>yes</td><td>maybe</td><td>yes</td><td>Codex: cookie-context fetch; risky</td></tr>
+<tr><td>Prism write</td><td>yes</td><td>no</td><td>feature-flag</td><td>Payload drift risk (Codex)</td></tr>
+</table>
+
+<hr/>
+
+<h2>3. Improvements beyond native</h2>
+
+<p>Areas where the native UI was weak; opportunities for our extension to differentiate.</p>
+
+<ul>
+<li><strong>Cross-collection search.</strong> Single search box in the side panel header, fuzzy-matches title,</li>
+</ul>
+<p>  URL, note text, and tags. Native Collections has only intra-collection filter. Backed by an</p>
+<p>  in-memory index built once per panel open (SQLite is small per Copilot — 42 collections / 150</p>
+<p>  items on the reference profile).</p>
+<ul>
+<li><strong>Tags.</strong> First-class user tags stored in extension storage (<code>chrome.storage.local</code>) keyed by</li>
+</ul>
+<p>  item UUID. Independent of the SQLite schema so we do not need to mutate Edge&#x27;s DB.</p>
+<ul>
+<li><strong>Multi-select + bulk ops.</strong> Shift/Ctrl-click to select; bulk move, bulk delete, bulk export,</li>
+</ul>
+<p>  bulk tag. v1 supports bulk *export*; mutations gated on v2.</p>
+<ul>
+<li><strong>Dark mode.</strong> Auto-follow <code>prefers-color-scheme</code>; manual override in settings.</li>
+<li><strong>Keyboard shortcuts.</strong> See §8.</li>
+<li><strong>Offline reading.</strong> v2: when adding a page, optionally snapshot to MHTML via NM host and</li>
+</ul>
+<p>  store at <code>items_offline_data</code> parity location (or our own cache). Mirrors <code>items_offline_data</code></p>
+<p>  table (currently empty per Copilot).</p>
+<ul>
+<li><strong>Open all in tab group.</strong> &quot;Open collection in new window/tab group&quot; — Edge supports tab groups</li>
+</ul>
+<p>  via <code>chrome.tabGroups</code>.</p>
+<ul>
+<li><strong>Smart suggestions.</strong> &quot;You have 5 tabs open from this collection — keep adding?&quot; Soft nudge,</li>
+</ul>
+<p>  dismissible, off by default.</p>
+<ul>
+<li><strong>Local-only mode.</strong> Toggle to disable any network fetch (no favicon backfill, no Prism). For</li>
+</ul>
+<p>  privacy-conscious / enterprise users.</p>
+
+<hr/>
+
+<h2>4. Onboarding &amp; migration</h2>
+
+<h3>4.1 First run</h3>
+
+<p>Trigger when extension is installed and side panel opened the first time, or when toolbar action</p>
+<p>clicked for the first time. Three-step wizard:</p>
+
+<pre><code>
+ +-----------------------------------------------------------+
+ |  Welcome to Edge Collections                              |
+ |                                                           |
+ |  We will keep your Edge Collections working after the     |
+ |  built-in feature retires.                                |
+ |                                                           |
+ |  [ Continue ]                                  [ Skip ]   |
+ +-----------------------------------------------------------+
+</code></pre>
+
+<p><strong>Step 1 — Detect.</strong> Probe NM host. Show:</p>
+
+<ul>
+<li>&quot;Found 42 classic collections on this profile&quot; (success), or</li>
+<li>&quot;Native helper not installed — [Install helper]&quot; (degraded), or</li>
+<li>&quot;Signed in with a personal Microsoft account — your collections live in Bing Saves.</li>
+</ul>
+<p>  [Connect Bing Saves]&quot; (Prism path).</p>
+
+<p>Both can be true (some users have both classic + Prism). Show both rows.</p>
+
+<p><strong>Step 2 — Import / mirror choice.</strong></p>
+
+<ul>
+<li>*Read-only mirror* (recommended, default): the extension reads from the live SQLite and</li>
+</ul>
+<p>  reflects changes. No data copy.</p>
+<ul>
+<li>*Snapshot import*: copy current state into extension storage. Useful if Edge is uninstalled</li>
+</ul>
+<p>  later; warn that future Edge edits will not appear.</p>
+
+<p><strong>Step 3 — Permissions confirmation.</strong> Plain-English list. Base manifest is <code>activeTab</code> only</p>
+<p>(Q4); the only optional permission requested at this step is <code>https://*.bing.com/*</code>, and only</p>
+<p>if the user opted into the Prism path in Step 1. Single &quot;Got it&quot; button.</p>
+
+<p><strong>Step 4 (conditional) — One-time import wizard (Q7).</strong> Shown only when the live Classic</p>
+<p>SQLite is missing/empty (the post-MS-shutdown case) OR when the user invokes Settings →</p>
+<p>&quot;Import from an old <code>collectionsSQLite</code> file&quot;. See §7.5 for the wireframe. Plain-English copy:</p>
+<p>&quot;Microsoft is no longer writing to the Collections database on this profile. You can import</p>
+<p>a copy of an old <code>collectionsSQLite</code> file once. This is a one-time import — we will not keep</p>
+<p>it in sync.&quot; Single file-picker step, then a preview-and-confirm screen, then import.</p>
+
+<h3>4.2 Migration UX details</h3>
+
+<ul>
+<li><strong>Progress indicator</strong> during initial scan (per-collection progress bar). For 150 items this is</li>
+</ul>
+<p>  sub-second; for power users with 10k items it matters.</p>
+<ul>
+<li><strong>Conflict handling</strong> (Prism + Classic both present): show side-by-side count, ask user which</li>
+</ul>
+<p>  is canonical, or let them coexist under two top-level sections (&quot;On this device&quot; / &quot;In Bing</p>
+<p>  Saves&quot;).</p>
+<ul>
+<li><strong>Re-run anytime</strong> from Settings → &quot;Re-detect Collections&quot;.</li>
+</ul>
+
+<hr/>
+
+<h2>5. Empty and error states</h2>
+
+<h3>5.1 Empty states</h3>
+
+<table border="1" cellpadding="4" cellspacing="0">
+<tr><th>State</th><th>Copy and CTA</th></tr>
+<tr><td>No collections yet</td><td>Friendly illustration. &quot;Create your first collection&quot; primary button. Tip: &quot;or right-click any page and choose &#x27;Add to collection&#x27;.&quot;</td></tr>
+<tr><td>Collection is empty</td><td>&quot;Nothing here yet. Add the current page, drag a tab in, or paste a link.&quot;</td></tr>
+<tr><td>Search returns nothing</td><td>&quot;No matches for &#x27;&lt;query&gt;&#x27;. Try a tag like <code>#unread</code> or clear filters.&quot;</td></tr>
+<tr><td>Offline &amp; local-only mode</td><td>&quot;Favicons unavailable — offline mode is on.&quot;</td></tr>
+</table>
+
+<h3>5.2 Error states (each gets a banner inside the side panel, not a modal)</h3>
+
+<table border="1" cellpadding="4" cellspacing="0">
+<tr><th>Condition</th><th>Surface</th><th>Recovery</th></tr>
+<tr><td><strong>NM host not installed / not reachable</strong></td><td>Yellow banner: &quot;Native helper missing. Classic collections unavailable.&quot;</td><td>&quot;Install helper&quot; → links to install page; &quot;Use Bing Saves only&quot; → switches mode</td></tr>
+<tr><td><strong>NM host version mismatch</strong></td><td>Yellow banner: &quot;Update the native helper to continue.&quot;</td><td>&quot;Update now&quot; (downloads installer)</td></tr>
+<tr><td><strong>SQLite locked / <code>SQLITE_BUSY</code></strong></td><td>Subtle inline spinner with text &quot;Edge is writing — retrying…&quot;</td><td>Auto-retry per Copilot §2; after 5s offer &quot;Use last snapshot&quot; button</td></tr>
+<tr><td><strong>SQLite file missing (policy disabled)</strong></td><td>Empty state with &quot;Collections are disabled by your organization&quot;</td><td>Link to docs; offer Prism path if MSA</td></tr>
+<tr><td><strong>Not signed into Bing (Prism)</strong></td><td>Inline card: &quot;Sign in to Bing to load your saved collections&quot;</td><td>&quot;Sign in&quot; → opens <code>bing.com</code> sign-in in new tab; panel auto-refreshes on return</td></tr>
+<tr><td><strong>Prism cookies blocked (third-party)</strong></td><td>Banner explaining cookie partitioning; link to allow <code>bing.com</code> cookies</td><td>One-click &quot;Open Bing Saves in a tab&quot; fallback (per Codex recommendation)</td></tr>
+<tr><td><strong>NM host crashed mid-operation</strong></td><td>Toast: &quot;Helper restarted.&quot; Retry the op transparently.</td><td>Background restart; surface a &quot;View log&quot; link in settings</td></tr>
+<tr><td><strong>Write failed (v2 only)</strong></td><td>Inline error on the row that failed, with retry button</td><td>Do not lose user input; keep the edit in a pending queue</td></tr>
+</table>
+
+<p>Banners are dismissible per session and persist a &quot;fix it&quot; link in a small status pill in the</p>
+<p>header so the user can come back.</p>
+
+<hr/>
+
+<h2>6. Visual language</h2>
+
+<p>Goal: feel native in Edge without copying Microsoft trademarks, Fluent assets, or icons we have</p>
+<p>no license to ship.</p>
+
+<ul>
+<li><strong>Type:</strong> system stack — <code>&quot;Segoe UI Variable&quot;, &quot;Segoe UI&quot;, system-ui, -apple-system, sans-serif</code>.</li>
+</ul>
+<p>  Matches Edge on Windows; falls back gracefully on macOS/Linux.</p>
+<ul>
+<li><strong>Density:</strong> Fluent-ish 4 px grid. Default density &quot;Comfortable&quot; (56 px row), with a &quot;Compact&quot;</li>
+</ul>
+<p>  toggle (40 px row).</p>
+<ul>
+<li><strong>Color tokens:</strong> define our own semantic tokens — <code>--ec-bg</code>, <code>--ec-bg-elevated</code>,</li>
+</ul>
+<p>  <code>--ec-fg</code>, <code>--ec-accent</code>, <code>--ec-border</code>, <code>--ec-danger</code>. Light + dark + high-contrast variants.</p>
+<p>  <strong>Do not</strong> reuse Edge brand blue verbatim; pick an accent that visually rhymes but is distinct</p>
+<p>  (e.g. teal-leaning blue) to avoid implying Microsoft endorsement.</p>
+<ul>
+<li><strong>Corner radius:</strong> 6 px for cards, 4 px for inputs. Slightly softer than Edge&#x27;s 8 px shell so we</li>
+</ul>
+<p>  do not get mistaken for native chrome.</p>
+<ul>
+<li><strong>Iconography:</strong> use a permissively licensed set (Lucide, Phosphor, or Tabler). Avoid Fluent UI</li>
+</ul>
+<p>  icon font; we do not ship the Fluent System Icons trademark.</p>
+<ul>
+<li><strong>Motion:</strong> 120–180 ms easings for panel transitions; respect <code>prefers-reduced-motion</code>.</li>
+<li><strong>Brand mark:</strong> product name is <strong>&quot;Edge Collections&quot;</strong> (Q6 locked). Logomark is a distinct</li>
+</ul>
+<p>  shape that does not reuse the Microsoft Edge swirl or any Fluent trademark; the wordmark</p>
+<p>  uses our own typography. Microsoft trademark usage in descriptions (&quot;for Microsoft Edge&quot;)</p>
+<p>  is permitted under MS brand guidelines; trademark / brand-guidelines review still required</p>
+<p>  before public release (a no-op for v1 since v1 is a private sideload, Q5).</p>
+
+<hr/>
+
+<h2>7. ASCII wireframes</h2>
+
+<h3>7.1 Side panel — collection list</h3>
+
+<pre><code>
+ +-------------------------------------------+
+ |  [logo] Collections        [+]  [...]     |  &lt;- header: new, menu
+ |  [ search collections &amp; items  q ]        |
+ |-------------------------------------------|
+ |  PINNED                                   |
+ |  *  Trip to Japan          12  &gt;          |
+ |  *  Recipes                34  &gt;          |
+ |                                           |
+ |  ALL                                      |
+ |  o  Reading list           58  &gt;          |
+ |  o  Work / Q2 planning      8  &gt;          |
+ |  o  Gift ideas              5  &gt;          |
+ |  o  Bing Saves (Prism)     12  &gt;          |
+ |                                           |
+ |  ...                                      |
+ |-------------------------------------------|
+ |  [+ Add current page] [pop out]  [gear]   |
+ +-------------------------------------------+
+</code></pre>
+
+<h3>7.2 Side panel — collection detail</h3>
+
+<pre><code>
+ +-------------------------------------------+
+ |  &lt;  Trip to Japan          [edit] [...]   |
+ |  12 items - updated 2h ago                |
+ |  [ filter items ... ]   [grid|list] [v]   |
+ |-------------------------------------------|
+ |  [img] Kyoto temple guide                 |
+ |        nytimes.com - tag: #must-see       |
+ |        &quot;open early to avoid crowds&quot;       |
+ |  ----------------------------------------  |
+ |  [img] Best ramen in Osaka                |
+ |        eater.com                          |
+ |  ----------------------------------------  |
+ |  [Note - yellow]                          |
+ |        Reminder: book JR pass 1 wk before |
+ |  ----------------------------------------  |
+ |  [img] Shinkansen seat map                |
+ |        japan-guide.com                    |
+ |-------------------------------------------|
+ |  [+ Add current page]   [+ Note]          |
+ +-------------------------------------------+
+</code></pre>
+
+<h3>7.3 Toolbar popup — quick add</h3>
+
+<pre><code>
+ +-----------------------------------+
+ |  Add this page to...              |
+ |  [ Trip to Japan        v ]       |  &lt;- combobox, recents on top
+ |                                   |
+ |  Title: NYT - Kyoto temple guide  |
+ |  [ note (optional)             ]  |
+ |                                   |
+ |  [ ] Also add as image            |
+ |                                   |
+ |  [ Add ]   [ Open panel ]         |
+ +-----------------------------------+
+</code></pre>
+
+<h3>7.4 Context menu (page right-click)</h3>
+
+<pre><code>
+ ...
+ Add to collection           &gt;  Trip to Japan
+                                Recipes
+                                Reading list
+                                ----
+                                New collection...
+ Add image to collection     &gt;  (same submenu)
+ Add selection as note       &gt;  (same submenu)
+ ...
+</code></pre>
+
+<h3>7.5 One-time import wizard (Q7 — post-MS-shutdown manual import)</h3>
+
+<p>Triggered from first-run Step 4 (when live SQLite is empty/missing) or from Settings →</p>
+<p>&quot;Import from an old <code>collectionsSQLite</code> file&quot;. No sync after import.</p>
+
+<pre><code>
+ +-----------------------------------------------------------+
+ |  Import an old Collections database                       |
+ |                                                           |
+ |  Microsoft is no longer updating Edge Collections on      |
+ |  this profile. You can import a copy of an old            |
+ |  collectionsSQLite file ONE time. After import, your      |
+ |  items live in Edge Collections; the source file is not   |
+ |  read again.                                              |
+ |                                                           |
+ |  Where is the file?                                       |
+ |  [ Choose file...                  ] collectionsSQLite    |
+ |                                                           |
+ |  Tip: a copy lives in your old Edge profile under         |
+ |    Collections/collectionsSQLite                          |
+ |                                                           |
+ |  [ Back ]                                  [ Next &gt; ]     |
+ +-----------------------------------------------------------+
+
+   v   (after file selected and parsed)
+
+ +-----------------------------------------------------------+
+ |  Preview import                                           |
+ |                                                           |
+ |  Found 42 collections, 318 items.                         |
+ |                                                           |
+ |  [x] Trip to Japan                 12 items               |
+ |  [x] Recipes                       34 items               |
+ |  [x] Reading list                  58 items               |
+ |  [x] ... (39 more)                                        |
+ |                                                           |
+ |  On conflict with existing collections:                   |
+ |  ( ) Merge       (o) Keep both       ( ) Replace          |
+ |                                                           |
+ |  [!] This is a one-time import. No sync.                  |
+ |                                                           |
+ |  [ Back ]                              [ Import now ]     |
+ +-----------------------------------------------------------+
+</code></pre>
+
+<p>Post-import: success toast &quot;Imported 318 items into 42 collections.&quot; A row appears in</p>
+<p>Settings → &quot;Imports&quot; with the source path, timestamp, and counts, so the user can confirm</p>
+<p>the import happened and is not re-runnable for the same file without explicit &quot;Re-import&quot;</p>
+<p>confirmation.</p>
+
+<hr/>
+
+<h2>8. Accessibility</h2>
+
+<h3>8.1 Keyboard</h3>
+
+<table border="1" cellpadding="4" cellspacing="0">
+<tr><th>Key</th><th>Action</th></tr>
+<tr><td><code>Alt+Shift+C</code></td><td>Toggle side panel (extension command)</td></tr>
+<tr><td><code>Alt+Shift+A</code></td><td>Quick-add current page (opens popup)</td></tr>
+<tr><td><code>Ctrl/Cmd+F</code> (in panel)</td><td>Focus search box</td></tr>
+<tr><td><code>Arrow up/down</code></td><td>Move focus through items</td></tr>
+<tr><td><code>Enter</code></td><td>Open item / collection</td></tr>
+<tr><td><code>Space</code></td><td>Toggle selection (multi-select mode)</td></tr>
+<tr><td><code>Shift+Arrow</code></td><td>Extend selection</td></tr>
+<tr><td><code>Cmd/Ctrl+A</code></td><td>Select all in current view</td></tr>
+<tr><td><code>Delete</code></td><td>Delete selected (v2; v1 disabled with tooltip)</td></tr>
+<tr><td><code>?</code></td><td>Open keyboard shortcut help overlay</td></tr>
+<tr><td><code>Esc</code></td><td>Clear selection / close overlays</td></tr>
+</table>
+
+<p>All commands are user-rebindable via <code>edge://extensions/shortcuts</code>.</p>
+
+<h3>8.2 Screen reader</h3>
+
+<ul>
+<li>Semantic HTML: <code>&lt;nav&gt;</code>, <code>&lt;main&gt;</code>, <code>&lt;ul role=&quot;list&quot;&gt;</code>, <code>&lt;button&gt;</code> (not <code>&lt;div onclick&gt;</code>).</li>
+<li>Each item exposes <code>aria-label</code> combining title + source + note presence (&quot;Kyoto temple guide,</li>
+</ul>
+<p>  from nytimes.com, has a note&quot;).</p>
+<ul>
+<li>Live region (<code>aria-live=&quot;polite&quot;</code>) for status changes (&quot;3 items added&quot;, &quot;Retrying…&quot;).</li>
+<li>Modal dialogs use <code>role=&quot;dialog&quot;</code> with focus trap and restoration.</li>
+</ul>
+
+<h3>8.3 Visual accessibility</h3>
+
+<ul>
+<li>Minimum text contrast 4.5:1 (WCAG AA); large text 3:1.</li>
+<li><strong>Visible focus indicator on every interactive element (WCAG 2.4.7).</strong> Use <code>:focus-visible</code></li>
+</ul>
+<p>  with a high-contrast outline that survives every theme (light, dark, forced-colors). Never</p>
+<p>  set <code>outline: none</code> without a replacement; never suppress focus rings on buttons/links.</p>
+<ul>
+<li>High-contrast mode follows <code>forced-colors: active</code> and uses <code>CanvasText</code>, <code>Canvas</code>, <code>Highlight</code></li>
+</ul>
+<p>  system colors. No hard-coded color in HC mode.</p>
+<ul>
+<li>Hit targets ≥ 24×24 CSS px (WCAG 2.2 AA target size minimum).</li>
+<li>Never rely on color alone — pinned uses both color and a star glyph; selection uses both</li>
+</ul>
+<p>  background and a check.</p>
+<ul>
+<li>Honor <code>prefers-reduced-motion: reduce</code> (no slide-in panels; fade only).</li>
+</ul>
+
+<h3>8.4 Internationalization</h3>
+
+<ul>
+<li><code>_locales/</code> MV3 i18n. Right-to-left support (<code>dir=&quot;auto&quot;</code> on user-content fields, mirrored</li>
+</ul>
+<p>  layout for RTL locales).</p>
+<ul>
+<li>Date/number formatting via <code>Intl.*</code>. Avoid baked-in en-US strings.</li>
+</ul>
+
+<hr/>
+
+<h2>9. Open UX questions for the team</h2>
+
+<p>Q-UX-3 (brand name) and Q-UX-2 (Prism vs Classic separation, implied by Q3 P0 = both shown</p>
+<p>on day 1; we list them inline with a section header per <code>4.2 Migration UX</code>) are resolved by</p>
+<p>the 2026-05-21 decision lock (Q6, Q3). Remaining UX-level questions:</p>
+
+<ul>
+<li><strong>Q-UX-1:</strong> How aggressively should v1 surface &quot;this is read-only&quot; on mirror-store rows? A</li>
+</ul>
+<p>  locked-padlock badge per row is honest but noisy; a single header banner is friendlier but</p>
+<p>  easier to miss.</p>
+<ul>
+<li><strong>Q-UX-4:</strong> Do we ship a dedicated &quot;expanded&quot; tab view in v1, or defer to v2? Side panel</li>
+</ul>
+<p>  alone is sufficient for ≤200 items; bulk ops want more room.</p>
+
+<hr/>
+
+<p>*End of UX design notes. ~1.5 pages of substantive content; the rest is wireframes and tables.*</p>
+</body></html>

@@ -1,0 +1,55 @@
+<!doctype html><html><head><meta charset="utf-8"><title>README</title>
+<style>body{font-family:-apple-system,Segoe UI,sans-serif;max-width:900px;margin:2em auto;padding:0 1em;line-height:1.5;color:#222}
+table{border-collapse:collapse;margin:1em 0;font-size:.93em}th{background:#f0f0f0;text-align:left}td,th{vertical-align:top}
+code{background:#f4f4f4;padding:1px 4px;border-radius:3px}pre{background:#f4f4f4;padding:1em;overflow:auto}
+h1,h2,h3{border-bottom:1px solid #eee;padding-bottom:.2em}hr{border:none;border-top:1px solid #ddd;margin:2em 0}</style>
+</head><body><h1>Edge Collections — Research Package</h1>
+
+<p>Research deliverables for the <strong>Edge Collections</strong> browser-extension project</p>
+<p>(replacement for Microsoft Edge&#x27;s built-in Collections feature).</p>
+
+<p><strong>Status:</strong> M1 + M1.5 closed and gater-ACCEPTED. M1.6 (decision lock, rev 3)</p>
+<p>applied 2026-05-21. Tracking: BRO-6.</p>
+
+<h2>Reading order</h2>
+
+<p>1. <a href="./report.md"><code>report.md</code></a> — executive consolidation; start here.</p>
+<p>2. <a href="./requirements.md"><code>requirements.md</code></a> — user segments, functional + non-functional requirements.</p>
+<p>3. <a href="./tech-challenges.md"><code>tech-challenges.md</code></a> — MV3, storage, native messaging, Prism, distribution, risks.</p>
+<p>4. <a href="./ux-design.md"><code>ux-design.md</code></a> — surfaces, parity matrix, wireframes, a11y.</p>
+
+<p>Each <code>.md</code> has a rendered <code>.html</code> mirror generated from the same source.</p>
+
+<h2>Process artifacts</h2>
+
+<ul>
+<li><a href="./process.md"><code>process.md</code></a> — live tracker (milestones, status log).</li>
+<li><a href="./reviews/"><code>reviews/</code></a> — review rounds (reviewer + tech reviewer, rounds 1–2).</li>
+</ul>
+
+<h2>Locked decisions (2026-05-21)</h2>
+
+<p>The 7 open questions from M1 were decided by the meta-lead:</p>
+
+<table border="1" cellpadding="4" cellspacing="0">
+<tr><th>#</th><th>Question</th><th>Decision</th></tr>
+<tr><td>Q1</td><td>Browser scope</td><td>Edge only</td></tr>
+<tr><td>Q2</td><td>NM host (Tier 1)</td><td>Accepted; must read Classic SQLite from local profile path</td></tr>
+<tr><td>Q3</td><td>Prism support</td><td>P0 — both Classic and Prism on day 1</td></tr>
+<tr><td>Q4</td><td>Host permissions</td><td><code>activeTab</code> only (no <code>&lt;all_urls&gt;</code>)</td></tr>
+<tr><td>Q5</td><td>Distribution</td><td>Private sideload (developer mode) only for v1</td></tr>
+<tr><td>Q6</td><td>Product name</td><td>&quot;Edge Collections&quot;</td></tr>
+<tr><td>Q7</td><td>Post-MS-shutdown upgrade</td><td>Manual one-time import wizard, no sync</td></tr>
+</table>
+
+<p>Full text in <a href="./report.md"><code>report.md §6</code></a>.</p>
+
+<h2>Conventions</h2>
+
+<ul>
+<li>Markdown source is authoritative; HTML regenerated via <code>/tmp/md2html.py</code>.</li>
+<li>~100-col wrap.</li>
+<li>No secrets, no real user data, no extracted Collections databases.</li>
+<li>Do not edit <code>../investigation/*</code> files in place — cross-link instead.</li>
+</ul>
+</body></html>

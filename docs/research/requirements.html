@@ -1,0 +1,556 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Edge Collections — Requirements</title>
+<style>body{font-family:-apple-system,Segoe UI,sans-serif;max-width:900px;margin:2em auto;padding:0 1em;line-height:1.5;color:#222}
+table{border-collapse:collapse;margin:1em 0;font-size:.93em}th{background:#f0f0f0;text-align:left}td,th{vertical-align:top}
+code{background:#f4f4f4;padding:1px 4px;border-radius:3px}pre{background:#f4f4f4;padding:1em;overflow:auto}
+h1,h2,h3{border-bottom:1px solid #eee;padding-bottom:.2em}hr{border:none;border-top:1px solid #ddd;margin:2em 0}</style>
+</head><body><p>% Edge Collections — Requirements</p>
+
+<p><strong>Author:</strong> researcher (requirements)</p>
+<p><strong>Date:</strong> 2026-05-21 (rev 3: decision lock 2026-05-21)</p>
+<p><strong>Tracking:</strong> BRO-6</p>
+<p><strong>Product name:</strong> Edge Collections (locked, Q6)</p>
+
+<p>Cross-links:</p>
+
+<ul>
+<li><a href="../investigation/investigation-claude.md">../investigation/investigation-claude.md</a> — feasibility,</li>
+</ul>
+<p>  storage variants, native messaging vs pure WebExtension.</p>
+<ul>
+<li><a href="../investigation/investigation-codex.md">../investigation/investigation-codex.md</a> — Prism / Bing</li>
+</ul>
+<p>  Saves private RPC surface and auth model.</p>
+<ul>
+<li><a href="../investigation/investigation-copilot.md">../investigation/investigation-copilot.md</a> — Classic</li>
+</ul>
+<p>  <code>collectionsSQLite</code> schema, concurrency, native messaging host design.</p>
+
+<hr/>
+
+<h2>1. Background</h2>
+
+<p>Microsoft Edge is retiring the built-in <strong>Collections</strong> feature. Two distinct back-ends exist</p>
+<p>today and both lose their UI:</p>
+
+<ul>
+<li><strong>Classic Collections</strong> — local SQLite (<code>collectionsSQLite</code>) in the Edge profile, syncs via</li>
+</ul>
+<p>  Edge Sync (work / AAD / no-account profiles).</p>
+<ul>
+<li><strong>Prism Collections</strong> — server-side Bing Saves (<code>bing.com/saves</code>), shown via an iframe inside</li>
+</ul>
+<p>  the Collections pane (MSA-signed-in profiles).</p>
+
+<p>This document captures the user-visible and functional requirements for <strong>Edge Collections</strong></p>
+<p>(product name locked, Q6), a replacement Edge MV3 browser extension. Architecture and</p>
+<p>tech-selection details live in the investigation docs above; this file is the &quot;what&quot;, not the</p>
+<p>&quot;how&quot;.</p>
+
+<p><strong>Locked scope decisions (2026-05-21, meta-lead):</strong></p>
+
+<ul>
+<li><strong>Q1 — Browser scope:</strong> Edge only.</li>
+<li><strong>Q2 — NM host (Tier 1):</strong> Accepted. The NM host MUST read Classic Collections SQLite from</li>
+</ul>
+<p>  the local profile path.</p>
+<ul>
+<li><strong>Q3 — Prism:</strong> P0. The extension MUST support both Prism AND Classic on day 1.</li>
+<li><strong>Q4 — Host permissions:</strong> <code>activeTab</code> only. NO <code>&lt;all_urls&gt;</code>.</li>
+<li><strong>Q5 — Distribution:</strong> Private native install package only for v1, sideloaded via Edge</li>
+</ul>
+<p>  developer mode. NOT shipping to the Edge Add-ons store for this version.</p>
+<ul>
+<li><strong>Q6 — Product name:</strong> &quot;Edge Collections&quot;.</li>
+<li><strong>Q7 — Post-MS-shutdown upgrade story:</strong> Manual one-time import wizard. User points the</li>
+</ul>
+<p>  extension at <code>collectionsSQLite</code> once; we import. No sync.</p>
+
+<hr/>
+
+<h2>2. Target users</h2>
+
+<table border="1" cellpadding="4" cellspacing="0">
+<tr><th>Segment</th><th>Description</th><th>Primary back-end</th><th>Priority</th></tr>
+<tr><td><strong>U1 — Personal MSA user</strong></td><td>Signed into Edge with a Microsoft Account; collections live in Bing Saves.</td><td>Prism</td><td>P0</td></tr>
+<tr><td><strong>U2 — Personal no-account user</strong></td><td>Uses Edge without sign-in; collections are local-only.</td><td>Classic SQLite</td><td>P0</td></tr>
+<tr><td><strong>U3 — Enterprise / AAD user</strong></td><td>Signed in with a work account; classic SQLite + Edge Sync.</td><td>Classic SQLite</td><td>P0</td></tr>
+<tr><td><strong>U4 — Power organizer</strong></td><td>Heavy user (hundreds of items, many collections, tags, notes).</td><td>Either</td><td>P1</td></tr>
+<tr><td><strong>U5 — Migrator</strong></td><td>Wants to leave Edge Collections entirely (export to Notion / Raindrop / OneNote / bookmarks).</td><td>Either</td><td>P1</td></tr>
+<tr><td><strong>U6 — Multi-profile user</strong></td><td>Multiple Edge profiles on one machine.</td><td>Either</td><td>P1</td></tr>
+<tr><td><strong>U7 — Multi-device user</strong></td><td>Same identity across Win + macOS (+ Linux).</td><td>Either</td><td>P2</td></tr>
+</table>
+
+<p>Out of audience: mobile Edge users (extensions unsupported); users on non-Edge browsers</p>
+<p>(Chrome, Brave, Firefox, Safari) — <strong>Edge only</strong> per locked Q1.</p>
+
+<hr/>
+
+<h2>3. User stories / jobs-to-be-done</h2>
+
+<h3>3.1 Capture (save)</h3>
+
+<ul>
+<li><strong>S1.</strong> As any user, I right-click a page (or click the toolbar action) and save the page to</li>
+</ul>
+<p>  an existing or new collection, optionally with a note.</p>
+<ul>
+<li><strong>S2.</strong> As any user, I right-click an image on a page and save it as an image item.</li>
+<li><strong>S3.</strong> As any user, I select text on a page and save it as a quoted snippet attached to a</li>
+</ul>
+<p>  collection.</p>
+<ul>
+<li><strong>S4.</strong> As any user, I add a free-form note (no URL) to a collection.</li>
+</ul>
+
+<h3>3.2 Organize</h3>
+
+<ul>
+<li><strong>S5.</strong> As an organizer, I create, rename, reorder, and delete collections.</li>
+<li><strong>S6.</strong> As an organizer, I drag items between collections, reorder items within a collection,</li>
+</ul>
+<p>  and remove items.</p>
+<ul>
+<li><strong>S7.</strong> As a power organizer (P1), I attach freeform tags / labels to items and filter by tag.</li>
+</ul>
+
+<h3>3.3 Revisit</h3>
+
+<ul>
+<li><strong>S8.</strong> As any user, I open a collection from the extension popup or side panel and click an</li>
+</ul>
+<p>  item to navigate to it.</p>
+<ul>
+<li><strong>S9.</strong> As any user, I search across all collections by item title, URL, note text, and</li>
+</ul>
+<p>  collection name.</p>
+<ul>
+<li><strong>S10.</strong> As a returning user, my collections from the deprecated native UI are visible the</li>
+</ul>
+<p>  first time I open the extension (no manual import step for the common case).</p>
+
+<h3>3.4 Import / export</h3>
+
+<ul>
+<li><strong>S11.</strong> As U2/U3, I import from my local <code>collectionsSQLite</code> automatically on first run; I</li>
+</ul>
+<p>  can also point at a specific profile or a backup copy.</p>
+<ul>
+<li><strong>S12.</strong> As U1, I import from Bing Saves once I authenticate (or via cookie-context fetch —</li>
+</ul>
+<p>  see investigation-codex).</p>
+<ul>
+<li><strong>S13.</strong> As any user, I export one or all collections to JSON, HTML, Markdown, or browser</li>
+</ul>
+<p>  bookmarks (HTML bookmarks file).</p>
+<ul>
+<li><strong>S14.</strong> As a migrator, the export is round-trip importable into the same extension on</li>
+</ul>
+<p>  another machine.</p>
+
+<h3>3.5 Share (P2)</h3>
+
+<ul>
+<li><strong>S15.</strong> As a user, I can export a single collection as a shareable HTML / link bundle.</li>
+</ul>
+<p>  (Server-hosted sharing is out of scope for v1.)</p>
+
+<hr/>
+
+<h2>4. Functional requirements</h2>
+
+<p>IDs prefixed <code>FR-</code>. MVP unless tagged <code>[v2]</code>.</p>
+
+<h3>4.0 Data model — the <strong>dual-store</strong> convention (resolves review C2)</h3>
+
+<p>The extension operates against <strong>two logically distinct stores</strong>:</p>
+
+<ul>
+<li><strong>Mirror store (read-mostly):</strong> snapshots of the user&#x27;s existing native Collections data —</li>
+</ul>
+<p>  Classic from <code>collectionsSQLite</code>, Prism from Bing Saves. In v1 this store is <strong>read-only</strong></p>
+<p>  from the extension&#x27;s UI; writes back into the native sources are deferred to v2.</p>
+<ul>
+<li><strong>Owned store (full CRUD):</strong> the extension&#x27;s own IndexedDB-backed store, holding every item</li>
+</ul>
+<p>  the user captures *through the extension* plus any user edits applied as overlays on top of</p>
+<p>  the mirror.</p>
+
+<p>Every FR in §4 acts on one (or both) stores; rows are tagged <code>(mirror)</code>, <code>(owned)</code>, or</p>
+<p><code>(both)</code>. Anywhere the UX parity matrix (<code>ux-design.md §2</code>) shows &quot;v1 = no (RO)&quot; or</p>
+<p>&quot;passthrough&quot;, that refers to the <strong>mirror</strong> only — the owned store always supports CRUD.</p>
+
+<h3>4.1 Item &amp; collection model</h3>
+
+<ul>
+<li><strong>FR-1.</strong> Support item types: <code>website</code>, <code>image</code>, <code>annotation</code> (selected-text quote), <code>note</code></li>
+</ul>
+<p>  (free text). Mirrors classic schema (investigation-copilot §1).</p>
+<ul>
+<li><strong>FR-2.</strong> Each collection has: id, title, position, created/modified timestamps, optional</li>
+</ul>
+<p>  thumbnail URL.</p>
+<ul>
+<li><strong>FR-3.</strong> Each item has: id, type, title, source URL, favicon, optional image data, optional</li>
+</ul>
+<p>  rich-text/HTML note body, color (for notes), position within collection, created/modified.</p>
+<ul>
+<li><strong>FR-4.</strong> Many-to-many between items and collections is <strong>not required</strong> for MVP (mirror</li>
+</ul>
+<p>  Classic&#x27;s de facto 1:N behaviour); architecturally do not preclude it. <code>[v2]</code> true M:N.</p>
+
+<h3>4.2 CRUD</h3>
+
+<ul>
+<li><strong>FR-5.</strong> (owned) Create / read / update / delete (CRUD) collections and items in the</li>
+</ul>
+<p>  extension&#x27;s owned store from the UI. (mirror) read-only in v1; native-DB writes are <code>[v2]</code>.</p>
+<ul>
+<li><strong>FR-6.</strong> (owned) Reorder collections and items (drag &amp; drop, or move-up/down accessible</li>
+</ul>
+<p>  affordance). (mirror) display order preserved from the source; no reorder writes in v1.</p>
+<ul>
+<li><strong>FR-7.</strong> (owned) Bulk select + delete / move items.</li>
+</ul>
+
+<h3>4.3 Capture entry points</h3>
+
+<p>Permissions posture: <strong><code>activeTab</code> only</strong> (locked Q4). No <code>&lt;all_urls&gt;</code> host permission. All</p>
+<p>capture flows are user-gesture-initiated (toolbar click, context menu, keyboard command), which</p>
+<p>is what <code>activeTab</code> grants. Background enrichment of arbitrary pages is <strong>not</strong> in scope.</p>
+
+<ul>
+<li><strong>FR-8.</strong> Browser action (toolbar popup) with &quot;Save current page&quot; affordance.</li>
+<li><strong>FR-9.</strong> Context menu entries: &quot;Save page to collection…&quot;, &quot;Save image to collection…&quot;,</li>
+</ul>
+<p>  &quot;Save selection to collection…&quot;. Each entry fires only on user click on the active tab</p>
+<p>  (activeTab gesture); no background page scanning.</p>
+<ul>
+<li><strong>FR-10.</strong> Keyboard shortcut to save current tab (user-configurable via <code>chrome.commands</code>).</li>
+<li><strong>FR-11.</strong> Side panel view listing collections and the current page&#x27;s save state.</li>
+</ul>
+
+<h3>4.4 Import from Classic (<code>collectionsSQLite</code>)</h3>
+
+<p>Per locked <strong>Q2</strong>, the Native Messaging host is the chosen path (Tier 1). The NM host MUST</p>
+<p>read Classic Collections SQLite directly from the local profile path; no file-picker fallback</p>
+<p>in v1.</p>
+
+<ul>
+<li><strong>FR-12.</strong> On first run, detect Edge profile(s) on this OS and surface a one-click import</li>
+</ul>
+<p>  from the local <code>collectionsSQLite</code> via the NM host. Profile path resolution per OS per</p>
+<p>  investigation-copilot §5.</p>
+<ul>
+<li><strong>FR-13.</strong> Read SQLite in read-only mode with busy-timeout fallback to copy-and-read</li>
+</ul>
+<p>  (investigation-copilot §2).</p>
+<ul>
+<li><strong>FR-14.</strong> Import preserves: collection titles, positions, item types, titles, URLs,</li>
+</ul>
+<p>  favicons, note bodies, colors, timestamps, and the canonical image where present.</p>
+<ul>
+<li><strong>FR-15.</strong> Import is idempotent and re-runnable (<code>re-sync</code>); user can choose</li>
+</ul>
+<p>  *merge* vs *replace* on subsequent runs.</p>
+<ul>
+<li><strong>FR-16.</strong> Multi-profile picker if more than one profile is detected.</li>
+<li><strong>FR-16a.</strong> (Q7) Post-MS-shutdown manual one-time import wizard: when the live SQLite path</li>
+</ul>
+<p>  is empty, missing, or the user opts in from Settings, present a wizard that lets the user</p>
+<p>  point the extension at a <code>collectionsSQLite</code> file (own backup, copied from another machine,</p>
+<p>  or the now-frozen profile path). The wizard performs a one-shot import into the owned</p>
+<p>  store. There is <strong>no sync</strong> after this import. See <code>ux-design.md §7.5</code> for the wireframe.</p>
+
+<h3>4.5 Import from Prism (Bing Saves)</h3>
+
+<p>Per locked <strong>Q3</strong>, Prism is <strong>P0</strong>. The extension MUST support Prism import on day 1</p>
+<p>alongside Classic.</p>
+
+<ul>
+<li><strong>FR-17.</strong> Provide a Bing-Saves import path. Two acceptable mechanisms; final choice is a</li>
+</ul>
+<p>  design decision (see investigation-codex §&quot;Auth from an MV3 extension&quot;):</p>
+<p>  - cookie-context fetch via a narrowly-scoped permission on <code>https://*.bing.com/*</code>,</p>
+<p>    requested as an <strong>optional</strong> permission at first Prism use (not in the base manifest, to</p>
+<p>    keep the install posture aligned with the activeTab-only baseline from Q4), plus the</p>
+<p>    documented private <code>/mysaves/collections/get</code> endpoint; OR</p>
+<p>  - user-initiated HAR / JSON paste fallback if cookie context is unavailable.</p>
+<ul>
+<li><strong>FR-18.</strong> Map Bing item schema → internal model (title, URL, note, image, collection, order).</li>
+</ul>
+<p>  Lossy fields must be logged for the user.</p>
+<ul>
+<li><strong>FR-19.</strong> Read-only first. Write-back into Bing Saves is <code>[v2]</code> and gated by a feature flag.</li>
+</ul>
+
+<h3>4.6 Search</h3>
+
+<ul>
+<li><strong>FR-20.</strong> Full-text search across collection titles, item titles, URLs, and note bodies.</li>
+</ul>
+<p>  Case-insensitive, substring; ranked by recency then title match.</p>
+<ul>
+<li><strong>FR-21.</strong> Search latency: &lt; 200 ms p95 for libraries up to 5 000 items (see §5).</li>
+<li><strong>FR-22.</strong> Search scoped to &quot;all&quot; or to one collection.</li>
+</ul>
+
+<h3>4.7 Tagging <code>[partial v2]</code></h3>
+
+<ul>
+<li><strong>FR-23.</strong> MVP: collection name is the only organizational axis.</li>
+<li><strong>FR-24.</strong> <code>[v2]</code> Freeform tags on items; filter and search by tag.</li>
+</ul>
+
+<h3>4.8 Export</h3>
+
+<ul>
+<li><strong>FR-25.</strong> Export one or all collections to: <strong>JSON</strong> (round-trippable; v1), <strong>HTML</strong></li>
+</ul>
+<p>  bookmarks file (browser-import compatible; v1), <strong>Markdown</strong> (<code>[v2]</code>).</p>
+<ul>
+<li><strong>FR-26.</strong> Import the extension&#x27;s own JSON export (round trip).</li>
+</ul>
+
+<h3>4.9 Storage</h3>
+
+<ul>
+<li><strong>FR-27.</strong> Primary storage is local to the extension. Candidates: IndexedDB (browser-managed,</li>
+</ul>
+<p>  durable) or <code>chrome.storage.local</code> (smaller quota). Choice deferred to design; requirement is</p>
+<p>  durability across browser updates and profile lifetimes.</p>
+<ul>
+<li><strong>FR-28.</strong> Storage holds full item metadata, note bodies, and inlined favicons. Item count</li>
+</ul>
+<p>  ceiling for v1: at least 10 000 items / 500 collections without UI degradation (§5).</p>
+<ul>
+<li><strong>FR-29.</strong> A user-visible &quot;Where is my data?&quot; panel explains storage location and offers</li>
+</ul>
+<p>  export.</p>
+
+<h3>4.10 Sync <code>[v2]</code></h3>
+
+<ul>
+<li><strong>FR-30.</strong> v1 is single-device for the <strong>owned store</strong>. The <strong>mirror store</strong> continues to</li>
+</ul>
+<p>  reflect whatever Edge Sync still ships for Classic Collections — &quot;best-effort passthrough&quot;</p>
+<p>  while that pipeline survives. (See <code>tech-challenges.md</code> §4 / <code>ux-design.md</code> §2 parity row.)</p>
+<ul>
+<li><strong>FR-31.</strong> <code>[v2]</code> Optional first-party sync for the owned store via user-chosen back-end</li>
+</ul>
+<p>  (OneDrive file, GitHub gist, user-hosted endpoint). Specifics deferred.</p>
+
+<h3>4.11 Settings</h3>
+
+<ul>
+<li><strong>FR-32.</strong> Toggle context menu entries on/off.</li>
+<li><strong>FR-33.</strong> Choose default collection for quick-save.</li>
+<li><strong>FR-34.</strong> Re-run import; pick alternative Edge profile.</li>
+<li><strong>FR-35.</strong> Export / clear all data.</li>
+</ul>
+
+<hr/>
+
+<h2>5. Non-functional requirements</h2>
+
+<h3>5.1 Privacy</h3>
+
+<ul>
+<li><strong>NFR-1.</strong> No telemetry by default. Any opt-in telemetry must be coarse, anonymous, and</li>
+</ul>
+<p>  documented.</p>
+<ul>
+<li><strong>NFR-2.</strong> No remote logging of URLs, page content, or note bodies.</li>
+<li><strong>NFR-3.</strong> Bing cookies (if used for Prism import) must never be copied into extension</li>
+</ul>
+<p>  storage. Requests run in-context only (investigation-codex §&quot;Auth&quot;).</p>
+<ul>
+<li><strong>NFR-4.</strong> Extension permissions follow the principle of least privilege. Base manifest</li>
+</ul>
+<p>  uses <strong><code>activeTab</code> only</strong> for page interaction (locked Q4) — no <code>&lt;all_urls&gt;</code>. The</p>
+<p>  <code>*.bing.com</code> host permission required for Prism import is requested as an **optional</p>
+<p>  permission** at first Prism use (FR-17), not in the base install.</p>
+
+<h3>5.2 Offline</h3>
+
+<ul>
+<li><strong>NFR-5.</strong> Browsing, searching, and editing local collections must function fully offline.</li>
+<li><strong>NFR-6.</strong> Bing Saves features degrade gracefully when offline (clear UI message; no data</li>
+</ul>
+<p>  loss).</p>
+
+<h3>5.3 Performance</h3>
+
+<table border="1" cellpadding="4" cellspacing="0">
+<tr><th>Operation</th><th>Target (p95)</th><th>Library size</th></tr>
+<tr><td>Popup open → list visible</td><td>&lt; 150 ms</td><td>5 000 items</td></tr>
+<tr><td>Save current tab → confirmation</td><td>&lt; 250 ms</td><td>any</td></tr>
+<tr><td>Search keystroke → results</td><td>&lt; 200 ms</td><td>5 000 items</td></tr>
+<tr><td>Import from SQLite (cold, 1k items)</td><td>&lt; 5 s</td><td>1 000 items</td></tr>
+<tr><td>Import from SQLite (cold, 10k items)</td><td>&lt; 30 s</td><td>10 000 items</td></tr>
+</table>
+
+<h3>5.4 Reliability</h3>
+
+<ul>
+<li><strong>NFR-7.</strong> No data loss across browser restart, extension update, or import re-run.</li>
+<li><strong>NFR-8.</strong> Imports are atomic — partial failures roll back, not partially apply.</li>
+<li><strong>NFR-9.</strong> All destructive UI actions (delete collection, replace-on-import) require</li>
+</ul>
+<p>  confirmation and offer undo for at least 10 s.</p>
+
+<h3>5.5 Cross-profile / cross-OS</h3>
+
+<ul>
+<li><strong>NFR-10.</strong> Extension installs and runs on Edge Stable on Windows 10/11, macOS 12+, and</li>
+</ul>
+<p>  current Ubuntu / Fedora. <strong>Edge only</strong> per locked Q1; Chrome / Brave / other Chromium</p>
+<p>  variants are explicitly out of scope for v1.</p>
+<ul>
+<li><strong>NFR-11.</strong> *(removed in rev 3 — Edge-only locked per Q1.)*</li>
+<li><strong>NFR-12.</strong> Multi-profile aware: user can pick which Edge profile to import from.</li>
+<li><strong>NFR-13.</strong> Per-OS native-host registration follows investigation-copilot §4.</li>
+</ul>
+
+<h3>5.6 Accessibility</h3>
+
+<ul>
+<li><strong>NFR-14.</strong> Keyboard-navigable. All actions reachable without mouse; logical focus order</li>
+</ul>
+<p>  matches visual order (no reverse tab traps).</p>
+<ul>
+<li><strong>NFR-15.</strong> WCAG 2.1 AA color contrast in default theme. Respect <code>prefers-color-scheme</code>.</li>
+</ul>
+<p>  Visible focus ring on every interactive element (WCAG 2.4.7); use <code>:focus-visible</code> so it is</p>
+<p>  not removed under any theme.</p>
+<ul>
+<li><strong>NFR-16.</strong> Screen-reader labels on all interactive elements.</li>
+<li><strong>NFR-16a.</strong> Data-retention promise on uninstall: the extension&#x27;s owned-store data is <strong>not</strong></li>
+</ul>
+<p>  silently removed when the extension is uninstalled by the user (Chromium clears extension</p>
+<p>  IndexedDB on uninstall — the extension MUST surface an &quot;Export before uninstall&quot; affordance</p>
+<p>  in Settings and a periodic prompt for libraries &gt; 100 items). Documented in user-facing</p>
+<p>  privacy notice. (Resolves open question Q-new-2 from reviewer.)</p>
+
+<h3>5.7 Localization</h3>
+
+<ul>
+<li><strong>NFR-17.</strong> MVP: English only. Strings externalized via <code>_locales/</code> to enable future</li>
+</ul>
+<p>  translation.</p>
+
+<h3>5.8 Compatibility</h3>
+
+<ul>
+<li><strong>NFR-18.</strong> Manifest V3. No remote code execution. Distributed as a **private native</li>
+</ul>
+<p>  install package, sideloaded via Edge developer mode** (locked Q5) — v1 is NOT shipped to</p>
+<p>  the Edge Add-ons store. Store-submission policy compliance (CSP, manifest validation) is</p>
+<p>  still followed so a future v2 store submission requires no rework.</p>
+
+<hr/>
+
+<h2>6. MVP vs v2</h2>
+
+<h3>6.1 MVP (v1)</h3>
+
+<ul>
+<li>Item CRUD, collection CRUD, reorder, search.</li>
+<li>Capture from toolbar, context menu, keyboard (under <code>activeTab</code> only).</li>
+<li><strong>Classic import</strong> from local <code>collectionsSQLite</code> via NM host (Tier 1, Q2).</li>
+<li><strong>Prism import</strong> from Bing Saves (P0 per Q3; read-only).</li>
+<li><strong>One-time-import wizard</strong> (Q7) for post-MS-shutdown <code>collectionsSQLite</code> files the user</li>
+</ul>
+<p>  points at manually.</p>
+<ul>
+<li>Export to JSON + HTML bookmarks.</li>
+<li>Single device, offline-first, local storage.</li>
+<li>Edge on Windows + macOS + Linux (Edge-only per Q1).</li>
+<li><strong>Distribution:</strong> private native install package, sideloaded via Edge developer mode (Q5).</li>
+</ul>
+
+<h3>6.2 v2 (post-MVP)</h3>
+
+<ul>
+<li>Tags and tag-filtered search.</li>
+<li>Write-back to Bing Saves.</li>
+<li>Markdown export.</li>
+<li>Optional user-controlled cross-device sync (OneDrive / Gist / custom).</li>
+<li>True M:N item ↔ collection.</li>
+<li>Shareable HTML bundles for individual collections.</li>
+<li><strong>Edge Add-ons store submission</strong> (deferred from v1 per Q5).</li>
+</ul>
+
+<h3>6.3 Explicitly out of scope</h3>
+
+<ul>
+<li>Hosted sync service operated by us.</li>
+<li>Multi-user / team sharing with permissions.</li>
+<li>Mobile (Edge Android/iOS — extensions not supported).</li>
+<li>Chrome / Brave / Firefox / Safari ports (Q1: Edge only).</li>
+<li>Pocket / OneNote / Raindrop / browser-bookmarks import (export to bookmarks is in scope).</li>
+<li>Writing back into Edge&#x27;s <code>collectionsSQLite</code> (read-only per investigation-copilot §2).</li>
+<li>Owning Bing Saves authentication tokens.</li>
+<li>Any form of automatic sync between machines after the post-shutdown manual import (Q7:</li>
+</ul>
+<p>  manual one-time only).</p>
+
+<hr/>
+
+<h2>7. Success criteria</h2>
+
+<h3>7.1 Functional acceptance</h3>
+
+<ul>
+<li><strong>A1.</strong> A Classic-Collections user with up to 1 000 items completes import in one click and</li>
+</ul>
+<p>  sees all collections + items intact (titles, URLs, notes, ordering).</p>
+<ul>
+<li><strong>A2.</strong> A Prism (MSA) user can list and read every Bing Saves collection they have, with</li>
+</ul>
+<p>  correct titles and item URLs.</p>
+<ul>
+<li><strong>A3.</strong> Save-to-collection works from toolbar, context menu, and keyboard shortcut on all</li>
+</ul>
+<p>  three OSes.</p>
+<ul>
+<li><strong>A4.</strong> Export → re-import round trip preserves 100 % of fields enumerated in FR-3.</li>
+<li><strong>A5.</strong> No data loss across 30 consecutive browser restarts and 5 consecutive extension</li>
+</ul>
+<p>  updates in a controlled test.</p>
+
+<h3>7.2 Performance acceptance</h3>
+
+<ul>
+<li>Meets all p95 targets in §5.3 on a baseline test machine (8 GB RAM, mid-range CPU).</li>
+</ul>
+
+<h3>7.3 Adoption (informational, post-launch)</h3>
+
+<ul>
+<li>Time-to-first-save for a new user &lt; 60 s.</li>
+<li>Day-7 retention of users who completed import &gt; 50 %.</li>
+<li>Crash-free sessions &gt; 99.5 %.</li>
+</ul>
+
+<hr/>
+
+<h2>8. Open questions feeding design</h2>
+
+<p>The seven cross-pillar scope questions (Q1–Q7) are <strong>locked</strong> as of 2026-05-21 — see the</p>
+<p>header of this document and <code>report.md §6</code>. The questions remaining for the design phase are</p>
+<p>narrower and technical:</p>
+
+<ul>
+<li>Storage engine choice (IndexedDB vs <code>chrome.storage.local</code> vs SQLite-WASM) — see</li>
+</ul>
+<p>  investigation-copilot for SQLite considerations.</p>
+<ul>
+<li>Prism import auth model: cookie-context fetch vs OAuth vs manual paste</li>
+</ul>
+<p>  (investigation-codex §&quot;Auth from an MV3 extension&quot;). Q3 locks the *scope* (P0); the</p>
+<p>  mechanism is still a design call.</p>
+<ul>
+<li>NM host packaging within the private install package (single MSIX/pkg/deb vs separate</li>
+</ul>
+<p>  artifacts).</p>
+</body></html>

@@ -1,0 +1,289 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Edge Collections — Research Report</title>
+<style>body{font-family:-apple-system,Segoe UI,sans-serif;max-width:900px;margin:2em auto;padding:0 1em;line-height:1.5;color:#222}
+table{border-collapse:collapse;margin:1em 0;font-size:.93em}th{background:#f0f0f0;text-align:left}td,th{vertical-align:top}
+code{background:#f4f4f4;padding:1px 4px;border-radius:3px}pre{background:#f4f4f4;padding:1em;overflow:auto}
+h1,h2,h3{border-bottom:1px solid #eee;padding-bottom:.2em}hr{border:none;border-top:1px solid #ddd;margin:2em 0}</style>
+</head><body><h1>Edge Collections Replacement — Research Report</h1>
+
+<p><strong>Author:</strong> team-lead (Claude)</p>
+<p><strong>Date:</strong> 2026-05-21 (rev 3: decision lock 2026-05-21)</p>
+<p><strong>Tracking:</strong> BRO-6</p>
+<p><strong>Status:</strong> Research milestone (M1) complete; M1.5 review applied; M1.6 decision lock applied</p>
+<p><strong>Product name:</strong> Edge Collections (locked, Q6)</p>
+
+<h2>0. Revision history addendum</h2>
+
+<p><strong>rev 3 (2026-05-21) — decision lock.</strong> The seven cross-pillar open questions that closed</p>
+<p>M1.5 (§6 below, formerly &quot;Open questions for the user&quot;) have been **locked by the user /</p>
+<p>meta-lead**. §5 cross-pillar recommendations are restated as decisions; §6 now lists the</p>
+<p>decisions verbatim. The pillar docs (<code>requirements.md</code>, <code>tech-challenges.md</code>,</p>
+<p><code>ux-design.md</code>) and their <code>.html</code> mirrors are updated to match. Investigation notes under</p>
+<p><code>docs/investigation/</code> are NOT modified.</p>
+
+<h2>0.1 Review-round-2 changes (added rev 2)</h2>
+
+<p>Two formal reviews landed (<code>review-reviewer.md</code>, <code>review-tech.md</code>). All CRITICAL and most</p>
+<p>MAJOR findings were applied to the source docs; a few are explicitly deferred. Highlights:</p>
+
+<ul>
+<li><strong>Dual-store model</strong> is now explicit (<code>requirements.md §4.0</code>) and cross-referenced from</li>
+</ul>
+<p>  <code>ux-design.md §2</code> and §4.1 below. Mirror = read-only snapshot of native data; owned =</p>
+<p>  IndexedDB-backed extension store with full CRUD.</p>
+<ul>
+<li><strong>MV3 service-worker lifetime corrected</strong>: ports can be kept warm via heartbeat; the</li>
+</ul>
+<p>  historical 5-minute cap was removed in Chrome 110+. <code>tech-challenges.md §1.1</code> rewritten.</p>
+<ul>
+<li><strong>&quot;NM host is the only path to SQLite&quot; softened</strong> to a three-tier choice (NM host vs.</li>
+</ul>
+<p>  File System Access API + sqlite-wasm vs. manual export). The store-only SKU is now</p>
+<p>  on the table for v1. <code>tech-challenges.md §3.1</code> rewritten; decision §5.1 below restated</p>
+<p>  as a deliberate choice, not a forced hand.</p>
+<ul>
+<li><strong>MSAL.js recommendation flipped</strong>: lead with hand-rolled PKCE via</li>
+</ul>
+<p>  <code>chrome.identity.launchWebAuthFlow</code>; MSAL is fallback only.</p>
+<ul>
+<li><strong>HTML mirrors re-rendered</strong> with the same converter used for requirements/tech/report;</li>
+</ul>
+<p>  ux-design.html is now actually rendered HTML. <code>process.html</code> added for completeness.</p>
+<ul>
+<li><strong>A11y</strong>: visible focus indicator (WCAG 2.4.7) added to <code>ux-design.md §8.3</code> and</li>
+</ul>
+<p>  <code>requirements.md NFR-15</code>.</p>
+<ul>
+<li><strong>Data-retention on uninstall</strong> documented as <code>NFR-16a</code> in requirements (Q-new-2).</li>
+</ul>
+
+<p>Deferred (logged in <code>process.md</code>):</p>
+
+<ul>
+<li><strong>N1 line-length</strong>: existing tables are within the soft ~100-col convention; not rewritten.</li>
+<li><strong>N6 brand name</strong>: parked as a product decision outside this research package.</li>
+<li><strong>Risk-table splits / DPAPI risk / side-panel Edge-Chrome divergence</strong>: noted but not</li>
+</ul>
+<p>  added to the table now; tracked for M2 design spec.</p>
+<ul>
+<li><strong>HAR-dependent verifications</strong>: belong to M2 spikes, not M1 doc text.</li>
+</ul>
+
+<hr/>
+
+<h2>1. Purpose</h2>
+
+<p>Microsoft Edge is retiring its built-in <strong>Collections</strong> feature. This research package</p>
+<p>scopes a replacement delivered as an <strong>Edge (Chromium MV3) browser extension</strong>, covering</p>
+<p>user requirements, technical feasibility, and UX design. It builds on three prior</p>
+<p>investigation notes and consolidates the three pillar deliverables produced in this</p>
+<p>milestone.</p>
+
+<h2>2. Deliverables in this package</h2>
+
+<table border="1" cellpadding="4" cellspacing="0">
+<tr><th>File</th><th>Pillar</th><th>Owner</th></tr>
+<tr><td><a href="./requirements.md"><code>requirements.md</code></a> / <a href="./requirements.html"><code>.html</code></a></td><td>User &amp; functional requirements</td><td>researcher (requirements)</td></tr>
+<tr><td><a href="./tech-challenges.md"><code>tech-challenges.md</code></a> / <a href="./tech-challenges.html"><code>.html</code></a></td><td>Extension APIs, storage, sync, import, distribution, risks</td><td>researcher (tech)</td></tr>
+<tr><td><a href="./ux-design.md"><code>ux-design.md</code></a> / <a href="./ux-design.html"><code>.html</code></a></td><td>Surfaces, parity matrix, improvements, wireframes, a11y</td><td>researcher (ux)</td></tr>
+<tr><td><a href="./process.md"><code>process.md</code></a></td><td>Live process tracker</td><td>team-lead</td></tr>
+<tr><td><code>report.md</code> / <code>.html</code> (this file)</td><td>Executive consolidation</td><td>team-lead</td></tr>
+</table>
+
+<p>Prior brainstorming (referenced, not duplicated):</p>
+
+<ul>
+<li><a href="../investigation/investigation-claude.md"><code>../investigation/investigation-claude.md</code></a> — overall</li>
+</ul>
+<p>  feasibility, Classic vs Prism, MV3 + Native Messaging shortlist.</p>
+<ul>
+<li><a href="../investigation/investigation-codex.md"><code>../investigation/investigation-codex.md</code></a> —</li>
+</ul>
+<p>  Prism / Bing Saves private RPC surface and auth model.</p>
+<ul>
+<li><a href="../investigation/investigation-copilot.md"><code>../investigation/investigation-copilot.md</code></a> —</li>
+</ul>
+<p>  <code>collectionsSQLite</code> schema, concurrency, Native Messaging host design, per-OS paths.</p>
+
+<h2>3. The problem in one paragraph</h2>
+
+<p>Edge Collections has two backends: <strong>Classic</strong> (local <code>collectionsSQLite</code> per profile, syncs via</p>
+<p>Edge Sync) for no-account / AAD users, and <strong>Prism</strong> (server-side Bing Saves, iframe inside the</p>
+<p>native pane) for personal MSA users. Edge is removing the entry points; existing data does not</p>
+<p>disappear, but the user has no native way to view, edit, or extend it. The extension must (a)</p>
+<p>preserve continuity for both backends, (b) match the muscle memory of the native pane, and</p>
+<p>(c) work without owning a new sync backend in v1.</p>
+
+<h2>4. Key findings by pillar</h2>
+
+<h3>4.1 Requirements (see <code>requirements.md</code>)</h3>
+
+<ul>
+<li>Seven user segments identified; <strong>U1 (MSA / Prism)</strong>, <strong>U2 (no-account / Classic)</strong>, and</li>
+</ul>
+<p>  <strong>U3 (AAD / Classic)</strong> are P0.</p>
+<ul>
+<li>Core jobs-to-be-done split into Capture, Organize, Revisit, Import/Export.</li>
+<li><strong>MVP = read-mostly continuity</strong>: surface existing Classic collections (read), surface</li>
+</ul>
+<p>  existing Prism collections (read, best-effort), capture new items into an extension-owned</p>
+<p>  store, basic search, export to Markdown/HTML/JSON.</p>
+<ul>
+<li><strong>v2 = parity writes</strong>: write-back to Classic SQLite (gated, with rollback), Prism writes</li>
+</ul>
+<p>  behind a feature flag, drag-reorder, tags, share.</p>
+<ul>
+<li>Non-functional priorities: privacy (no telemetry of saved URLs), offline-first reads,</li>
+</ul>
+<p>  cross-OS (Win/macOS/Linux), multi-profile aware.</p>
+<ul>
+<li>Explicit out-of-scope for v1: own sync backend, mobile, sharing, OneNote/Pocket import.</li>
+</ul>
+
+<h3>4.2 Tech challenges (see <code>tech-challenges.md</code>)</h3>
+
+<ul>
+<li><strong>MV3 service worker</strong> is event-driven and ephemeral — push heavy work to side-panel pages</li>
+</ul>
+<p>  or to the Native Messaging host; never hold long-lived state in the SW.</p>
+<ul>
+<li><strong>Storage</strong>: <code>chrome.storage.sync</code> unusable (100 KB cap). <code>chrome.storage.local</code> ok for</li>
+</ul>
+<p>  settings. <strong>IndexedDB</strong> is the only sane in-browser store for the corpus.</p>
+<p>  <strong>Native Messaging Host + SQLite</strong> is the only realistic path for reading existing</p>
+<p>  Classic data and for offline page snapshots.</p>
+<ul>
+<li><strong>Classic import</strong>: read-only NM host opens <code>collectionsSQLite</code> with</li>
+</ul>
+<p>  <code>SQLITE_OPEN_READONLY</code> + <code>PRAGMA busy_timeout = 2000</code>. Works while Edge is running per</p>
+<p>  Copilot&#x27;s testing. Writes are risky in v1; gate behind v2 + backups.</p>
+<ul>
+<li><strong>Prism import</strong>: no public API. Codex documented the private <code>/mysaves/...</code> RPC surface;</li>
+</ul>
+<p>  auth is Bing web-session cookies, not OAuth. Practical options are (a) cookie-context fetch</p>
+<p>  from the extension with <code>host_permissions: https://*.bing.com/*</code> (review-risk heavy),</p>
+<p>  (b) iframe Bing Saves inside the side panel (frame-blocking risks), or (c) top-level</p>
+<p>  fallback. Writes deferred — payload drift can corrupt user data.</p>
+<ul>
+<li><strong>Sync</strong>: ride Edge Sync for v1 (the SQLite is the source of truth and sync may outlive</li>
+</ul>
+<p>  the UI). Own backend is a v2+ discussion.</p>
+<ul>
+<li><strong>Distribution</strong>: Edge Add-ons store + separate native-host installer (MSI / pkg / deb).</li>
+</ul>
+<p>  Enterprise: policy-pushed extension + MSI for the host.</p>
+<ul>
+<li>12-item ranked risk table with mitigations is in <code>tech-challenges.md</code> §10.</li>
+</ul>
+
+<h3>4.3 UX design (see <code>ux-design.md</code>)</h3>
+
+<ul>
+<li><strong>Primary surface: side panel</strong> (<code>chrome.sidePanel</code>) — mirrors native Collections placement</li>
+</ul>
+<p>  and muscle memory.</p>
+<ul>
+<li>Adjuncts: <strong>toolbar action</strong> (quick add), <strong>context menus</strong> (page / image / selection /</li>
+</ul>
+<p>  link), <strong>&quot;pop out&quot; tab</strong> for grid browsing and bulk ops, optional <strong>omnibox</strong> keyword</p>
+<p>  (<code>col</code>) for power users.</p>
+<ul>
+<li><strong>Parity matrix</strong> in <code>ux-design.md</code> §2 maps every native capability to v1 / v2 with a</li>
+</ul>
+<p>  source citation per row.</p>
+<ul>
+<li>Differentiators: cross-collection search, tags, multi-select &amp; bulk move, dark mode,</li>
+</ul>
+<p>  keyboard shortcuts, offline-readable snapshots, full a11y (keyboard, screen reader, high</p>
+<p>  contrast).</p>
+<ul>
+<li><strong>First-run onboarding</strong>: detects existing Classic + Prism collections and offers a</li>
+</ul>
+<p>  one-click &quot;see my old collections&quot; import.</p>
+<ul>
+<li>Empty / error states explicitly designed for the three failure modes that will dominate</li>
+</ul>
+<p>  support: NM host missing, DB locked because Edge is running, not signed into Bing.</p>
+<ul>
+<li>ASCII wireframes provided for the side panel, collection detail, and add-to-collection</li>
+</ul>
+<p>  popover.</p>
+
+<h2>5. Cross-pillar decisions (locked 2026-05-21)</h2>
+
+<p>These are no longer recommendations — they are decisions baked into the pillar docs after</p>
+<p>the 2026-05-21 lock. Each maps to one of the Q-numbers listed in §6.</p>
+
+<p>1. <strong>NM host is the chosen import path (Tier 1 only) — Q2.</strong> The NM host MUST read Classic</p>
+<p>   Collections SQLite from the local profile path. Tier 2 (File System Access API +</p>
+<p>   sqlite-wasm) and Tier 3 (manual JSON export) are NOT shipped as v1 SKUs; they remain</p>
+<p>   documented as escape hatches. The same NM host code path also reads the local Prism</p>
+<p>   cache file for Prism-mode profiles (Q3). See <code>tech-challenges.md §3.1</code>.</p>
+<p>2. <strong>v1 = read-only mirror + full-CRUD owned store.</strong> The dual-store model in</p>
+<p>   <code>requirements.md §4.0</code> is canonical. Native-DB writes wait for v2.</p>
+<p>3. <strong>Side panel is the primary surface.</strong> Toolbar action + context menus + pop-out tab</p>
+<p>   fill the gaps. Context menus are gated by <strong><code>activeTab</code> only</strong> (Q4) — the UI MUST NOT</p>
+<p>   imply background page enrichment.</p>
+<p>4. <strong>Prism is P0 on day 1 — Q3.</strong> Extension supports both Prism AND Classic at launch.</p>
+<p>   Primary read path is the NM host&#x27;s local-cache read; cookie-context fetch (via a</p>
+<p>   runtime-optional <code>*.bing.com</code> host permission requested at first Prism use) is the</p>
+<p>   fallback. CHIPS does not block extension SW fetches with explicit host permission. HAR</p>
+<p>   validation still required before any Prism writes (which are v2+ anyway).</p>
+<p>5. <strong>Edge only — Q1.</strong> Chrome / Brave / other Chromium variants are out of scope for v1.</p>
+<p>6. **Distribution: private native install package, sideloaded via Edge developer mode —</p>
+<p>   Q5.** v1 is NOT shipped to the Edge Add-ons store. Store submission is deferred to v2.</p>
+<p>   The package bundles both the MV3 extension and the NM host binary; the user enables</p>
+<p>   developer mode and sideloads.</p>
+<p>7. <strong>Product name &quot;Edge Collections&quot; — Q6.</strong> Locked. Used in all UI surfaces and wireframes.</p>
+<p>8. <strong>Q7 manual one-time import.</strong> Post-MS-shutdown story is a one-time-import wizard</p>
+<p>   (<code>ux-design.md §7.5</code>). No sync. User points the extension at a <code>collectionsSQLite</code></p>
+<p>   file once; we import into the owned store.</p>
+
+<h2>6. Decisions locked (2026-05-21, decided by user / meta-lead)</h2>
+
+<p>The following decisions are final and supersede prior &quot;recommendations&quot; in earlier revs of</p>
+<p>this report. Pillar docs have been updated to bake them in.</p>
+
+<ul>
+<li><strong>Q1 — Browser scope: Edge only.</strong></li>
+<li><strong>Q2 — NM host (Tier 1): accepted.</strong> Hard requirement: the NM host MUST read Classic</li>
+</ul>
+<p>  Collections SQLite from the local profile path.</p>
+<ul>
+<li><strong>Q3 — Prism: P0.</strong> The extension MUST support both Prism AND Classic on day 1.</li>
+<li><strong>Q4 — Host permissions: <code>activeTab</code> only.</strong> NO <code>&lt;all_urls&gt;</code>. Context-menu capture</li>
+</ul>
+<p>  sections and the risk table have been revised accordingly.</p>
+<ul>
+<li><strong>Q5 — Distribution:</strong> Private native install package only for v1, sideloaded via Edge</li>
+</ul>
+<p>  developer mode. NOT shipping to the Edge Add-ons store this version. Store talk is moved</p>
+<p>  to v2/future.</p>
+<ul>
+<li><strong>Q6 — Product name: &quot;Edge Collections&quot;</strong> (replaces any placeholder / brand-TBD).</li>
+<li><strong>Q7 — Post-MS-shutdown upgrade story: manual one-time import.</strong> User points the</li>
+</ul>
+<p>  extension at <code>collectionsSQLite</code> once, we import. No sync. Implemented as a one-time</p>
+<p>  import wizard in UX (<code>ux-design.md §7.5</code>) with a matching tech note in</p>
+<p>  <code>tech-challenges.md §3.1</code> challenge #8.</p>
+
+<p>Secondary technical / UX questions remaining for M2 design live in <code>requirements.md §8</code>,</p>
+<p><code>tech-challenges.md §9</code>, and <code>ux-design.md §9</code>.</p>
+
+<h2>7. Suggested next milestone (M2)</h2>
+
+<p>Based on M1 findings, suggested M2 scope (subject to user approval):</p>
+
+<p>1. <strong>Design spec</strong> for the extension (file layout, message contracts between SW / panel /</p>
+<p>   NM host, IndexedDB schema, migration model).</p>
+<p>2. <strong>Spike: NM host read-only prototype</strong> that lists collections from a live profile on</p>
+<p>   macOS and Windows.</p>
+<p>3. <strong>Spike: Bing Saves HAR capture</strong> with cookies redacted, to confirm Prism request</p>
+<p>   schema before any code is written.</p>
+<p>4. <strong>UX mockups</strong> turning the ASCII wireframes into Figma frames.</p>
+
+<p>These four can be parallelised across implementer + researcher + tester.</p>
+
+<hr/>
+
+<p>*End of report. See per-pillar docs for evidence and citations.*</p>
+</body></html>
